@@ -1,4 +1,6 @@
 // XADON AI · whois — group member card (join position, admin, number).
+const g = require('../../lib/groupline');
+
 module.exports = {
   name: 'whois',
   alias: ['member', 'who'],
@@ -12,6 +14,6 @@ module.exports = {
     try { if (!meta) meta = await sock.groupMetadata(m.chat); } catch {}
     const p = (meta?.participants || []).find((x) => [x.id, x.jid, x.lid].filter(Boolean).some((v) => String(v).split('@')[0].split(':')[0] === jid.split('@')[0]));
     const rows = [['jid', jid], ['admin', p?.admin || 'member'], ['in group', meta ? 'yes' : 'unknown']];
-    return reply(ui.card({ icon: '\u263A', title: 'Member', subtitle: '@' + jid.split('@')[0], rows }), { mentions: [jid] });
+    return reply(g.cardS('Member', '@' + jid.split('@')[0], null, '', 'whois'), { mentions: [jid] });
   },
 };
