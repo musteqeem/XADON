@@ -1,13 +1,20 @@
 /**
- * XADON AI · update — safe self-updater from GitHub.
+ * XADON AI · update — full panel updater from GitHub.
  *
  *   .update          check for updates (safe, changes nothing)
- *   .update now      download + install + auto-restart
+ *   .update now      WIPE + FRESH CLONE + RESTART the panel
+ *
+ * Install flow (.update now):
+ *   1. snapshot protected files (.env · session/ · sessions/ · database/)
+ *   2. fetch a FRESH copy of the repo into a temp dir
+ *      (git clone --depth 1, or GitHub tarball when git is missing)
+ *   3. verify the fresh copy (package.json + index.js + src/ must exist)
+ *   4. delete EVERYTHING in the panel root EXCEPT
+ *      .env · session/ · sessions/ · database/ · node_modules/
+ *   5. copy the fresh files into the panel root (incl. .git on git hosts)
+ *   6. verify protected files survived, npm install, restart the panel
  *
  * Source: https://github.com/musteqeem/xadon
- *
- * NEVER touches: .env · session/ · database/ · node_modules/
- * (they are git-ignored AND snapshotted + verified before/after)
  */
 const fs = require('fs');
 const os = require('os');
@@ -16,41 +23,56 @@ const { execFile } = require('child_process');
 
 const REPO_URL = 'https://github.com/musteqeem/xadon.git';
 const REPO_WEB = 'https://github.com/musteqeem/xadon';
-const PROTECTED = ['.env', 'session', 'database', 'node_modules'];
+const TARBALL = 'https://github.com/musteqeem/xadon/archive/refs/heads';
+// NEVER deleted, NEVER overwritten from the repo copy:
+const PROTECTED = ['.env', 'session', 'sessions', 'database', 'node_modules'];
 const ROOT = path.resolve(__dirname, '../../..');
 
 const run = (cmd, args, opts = {}) => new Promise((resolve, reject) => {
-  execFile(cmd, args, { cwd: ROOT, timeout: opts.timeout || 120_000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
+  execFile(cmd, args, { cwd: opts.cwd || ROOT, timeout: opts.timeout || 120_000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
     if (err) return reject(new Error(`${cmd} ${args.join(' ')}\n${(stderr || err.message).slice(0, 1500)}`));
     resolve(String(stdout || '').trim());
   });
 });
 
+const countFiles = (dir) => {
+  try {
+    let n = 0;
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) n += e.isDirectory() ? countFiles(path.join(dir, e.name)) : 1;
+    return n;
+  } catch { return 0; }
+};
+
 const snapshotProtected = () => {
   const snap = {};
   try { snap.env = fs.existsSync(path.join(ROOT, '.env')) ? fs.readFileSync(path.join(ROOT, '.env'), 'utf8') : null; } catch { snap.env = null; }
-  try { snap.session = fs.existsSync(path.join(ROOT, 'session')) ? fs.readdirSync(path.join(ROOT, 'session')).length : 0; } catch { snap.session = 0; }
+  try { snap.session = fs.existsSync(path.join(ROOT, 'session')) ? countFiles(path.join(ROOT, 'session')) : 0; } catch { snap.session = 0; }
+  try { snap.sessions = fs.existsSync(path.join(ROOT, 'sessions')) ? countFiles(path.join(ROOT, 'sessions')) : 0; } catch { snap.sessions = 0; }
   try { snap.db = fs.existsSync(path.join(ROOT, 'database', 'data.json')); } catch { snap.db = false; }
   return snap;
 };
 
 const verifyProtected = (snap) => {
-  const issues = [];
+  const notes = [];
   try {
     if (snap.env !== null && !fs.existsSync(path.join(ROOT, '.env'))) {
       fs.writeFileSync(path.join(ROOT, '.env'), snap.env);
-      issues.push('.env was missing — restored from pre-update backup');
+      notes.push('.env was missing — restored from pre-update backup');
     }
-  } catch (e) { issues.push(`.env restore failed: ${e.message}`); }
-  try {
-    if (snap.session > 0 && (!fs.existsSync(path.join(ROOT, 'session')) || fs.readdirSync(path.join(ROOT, 'session')).length === 0)) {
-      issues.push('WARNING: session folder looks empty after update — DO NOT scan a new code, restore your session backup first');
-    }
-  } catch {}
-  if (issues.length) return issues.join('\n');
-  return `Kept safe: .env ✓ · session (${snap.session} files) ✓ · database ${snap.db ? '✓' : '(none yet) ✓'}`;
+  } catch (e) { notes.push(`.env restore failed: ${e.message}`); }
+  for (const dir of ['session', 'sessions']) {
+    try {
+      const before = dir === 'session' ? snap.session : snap.sessions;
+      if (before > 0 && (!fs.existsSync(path.join(ROOT, dir)) || countFiles(path.join(ROOT, dir)) === 0)) {
+        notes.push(`WARNING: ${dir}/ looks empty after update — restore your session backup before scanning a new code`);
+      }
+    } catch {}
+  }
+  const kept = `Kept safe: .env ✓ · session/ (${snap.session} files) ✓ · sessions/ (${snap.sessions} files) ✓ · database ${snap.db ? '✓' : '(none yet) ✓'}`;
+  return notes.length ? `${kept}\n${notes.join('\n')}` : kept;
 };
 
+// ---- git helpers (check mode on git hosts) ----
 const currentBranch = async () => {
   try {
     const b = await run('git', ['rev-parse', '--abbrev-ref', 'HEAD']);
@@ -80,45 +102,84 @@ const gitStatus = async () => {
   let remote = '';
   try { remote = await run('git', ['rev-parse', 'FETCH_HEAD']); } catch { remote = local; }
   let behind = 0;
-  try { behind = Number(await run('git', ['rev-list', '--count', `HEAD..FETCH_HEAD`])) || 0; } catch {}
+  try { behind = Number(await run('git', ['rev-list', '--count', 'HEAD..FETCH_HEAD'])) || 0; } catch {}
   let log = '';
   try { log = await run('git', ['log', '--oneline', '-12', 'HEAD..FETCH_HEAD']); } catch {}
   return { branch, origin, local, remote, behind, log };
 };
 
-// ── Fallback for hosts deployed from a zip (no .git): pull the branch tarball ──
-const tarballUpdate = async (reply) => {
-  for (const cmd of ['tar']) {
-    try { await run(cmd, ['--version'], { timeout: 15000 }); } catch { throw new Error('No git and no tar binary on this host — upload the new files manually from ' + REPO_WEB); }
-  }
-  let branch = 'main';
-  let res = await fetch(`https://github.com/musteqeem/xadon/archive/refs/heads/main.tar.gz`, { method: 'HEAD' }).catch(() => null);
-  if (!res || !res.ok) branch = 'master';
-  await reply(`⬇️ Downloading latest ${branch} from GitHub…`);
-  const url = `https://github.com/musteqeem/xadon/archive/refs/heads/${branch}.tar.gz`;
-  const tmp = path.join(os.tmpdir(), `xadon-update-${Date.now()}`);
+const pickBranch = async () => {
+  try {
+    const out = await run('git', ['ls-remote', '--heads', REPO_URL], { timeout: 30_000 });
+    if (/refs\/heads\/main/.test(out)) return 'main';
+    if (/refs\/heads\/master/.test(out)) return 'master';
+  } catch {}
+  try {
+    const res = await fetch(`${TARBALL}/main.tar.gz`, { method: 'HEAD' });
+    if (res && res.ok) return 'main';
+  } catch {}
+  return 'master';
+};
+
+// ---- fresh copy into temp (verified BEFORE anything is deleted) ----
+const cloneFresh = async (branch) => {
+  const tmp = path.join(os.tmpdir(), `xadon-fresh-${Date.now()}`);
+  await run('git', ['clone', '--depth', '1', '--branch', branch, REPO_URL, tmp], { timeout: 180_000 });
+  return tmp;
+};
+
+const tarballFresh = async (branch) => {
+  const tmp = path.join(os.tmpdir(), `xadon-fresh-${Date.now()}`);
   const tgz = `${tmp}.tar.gz`;
   fs.mkdirSync(tmp, { recursive: true });
-  const dl = await fetch(url);
+  const dl = await fetch(`${TARBALL}/${branch}.tar.gz`);
   if (!dl.ok) throw new Error(`GitHub download failed (HTTP ${dl.status})`);
   fs.writeFileSync(tgz, Buffer.from(await dl.arrayBuffer()));
   await run('tar', ['-xzf', tgz, '-C', tmp, '--strip-components=1'], { timeout: 120_000 });
-  const entries = fs.readdirSync(tmp).filter((e) => !PROTECTED.includes(e));
-  for (const entry of entries) {
-    const src = path.join(tmp, entry);
-    const dest = path.join(ROOT, entry);
-    fs.rmSync(dest, { recursive: true, force: true });
-    fs.cpSync(src, dest, { recursive: true });
-  }
-  fs.rmSync(tmp, { recursive: true, force: true });
   try { fs.unlinkSync(tgz); } catch {}
-  return { branch, files: entries.length };
+  return tmp;
+};
+
+const verifyFresh = (tmp) => {
+  const missing = ['package.json', 'index.js', 'src'].filter((e) => !fs.existsSync(path.join(tmp, e)));
+  if (missing.length) throw new Error(`Fresh copy failed verification (missing: ${missing.join(', ')}) — aborting, panel untouched.`);
+  return fs.readdirSync(tmp).length;
+};
+
+// ---- wipe panel root except protected, then move fresh files in ----
+const wipeRoot = () => {
+  const entries = fs.readdirSync(ROOT);
+  let removed = 0;
+  for (const e of entries) {
+    if (PROTECTED.includes(e)) continue;
+    fs.rmSync(path.join(ROOT, e), { recursive: true, force: true });
+    removed++;
+  }
+  return removed;
+};
+
+const copyFresh = (tmp) => {
+  const entries = fs.readdirSync(tmp);
+  for (const e of entries) {
+    if (PROTECTED.includes(e)) continue; // never overwrite protected from the repo
+    const dest = path.join(ROOT, e);
+    fs.rmSync(dest, { recursive: true, force: true });
+    fs.cpSync(path.join(tmp, e), dest, { recursive: true });
+  }
+  return entries.length;
+};
+
+const npmInstall = async () => {
+  try {
+    const out = await run('npm', ['install', '--omit=dev', '--no-audit', '--no-fund'], { timeout: 300_000 });
+    return out.split('\n').slice(-4).join('\n');
+  } catch (e) { return `npm install warning: ${e.message.slice(0, 300)}`; }
 };
 
 module.exports = {
   name: 'update',
   alias: ['upgrade', 'syncbot', 'updateme'],
-  desc: 'Safe bot updater — checks/installs latest GitHub code, never touches .env/session/database',
+  desc: 'Panel updater — wipes root (keeps .env/session/database), clones fresh repo code, restarts',
   usage: '.update  ·  .update now',
   owner: true, category: 'owner',
   async run({ sock, m, args, reply, ui, prefix }) {
@@ -126,79 +187,75 @@ module.exports = {
     const fonts = ui.fonts;
 
     let inGit = true;
-    try { await run('git', ['rev-parse', '--is-inside-work-tree'], { timeout: 15000 }); } catch { inGit = false; }
+    try { await run('git', ['rev-parse', '--is-inside-work-tree'], { timeout: 15_000 }); } catch { inGit = false; }
 
     try {
-      // ── CHECK MODE ──
+      // ── CHECK MODE (changes nothing) ──
       if (!['now', 'confirm', 'yes', 'install', 'go'].includes(sub)) {
         await sock.sendMessage(m.chat, { react: { text: '🔍', key: m.key } }).catch(() => {});
         if (!inGit) {
           return reply(ui.card({
             icon: '◈', title: 'Update check', subtitle: REPO_WEB,
-            rows: [['Mode', fonts.bold('zip deploy (no git)')], ['Protected', fonts.mono('.env · session/ · database/')]],
-            body: `This copy has no git history, so updates install straight from the latest source zip.\n\nRun ${fonts.bold(`${prefix}update now`)} to install it now.`,
+            rows: [['Mode', fonts.bold('zip deploy (no git)')], ['Protected', fonts.mono('.env · session/ · sessions/ · database/ · node_modules/')]],
+            body: `This copy has no git history.\n\nRun ${fonts.bold(`${prefix}update now`)} to WIPE the panel root (except .env/session/database/node_modules), clone ALL fresh files from the repo, and restart.`,
           }));
         }
         const st = await gitStatus();
         if (st.behind <= 0) {
-          return reply(ui.notice('success', 'Already up to date', `Branch ${st.branch} · ${st.local.slice(0, 7)}\nProtected: .env · session/ · database/ (never touched)`));
+          return reply(ui.notice('success', 'Already up to date', `Branch ${st.branch} · ${st.local.slice(0, 7)}\nRun ${fonts.bold(`${prefix}update now`)} anytime to force a clean wipe + fresh clone.`));
         }
         return reply(ui.card({
           icon: '⬆', title: `${st.behind} update${st.behind > 1 ? 's' : ''} available`, subtitle: `${st.branch} · ${st.local.slice(0, 7)} → ${st.remote.slice(0, 7)}`,
-          rows: [['Branch', fonts.bold(st.branch)], ['Behind', fonts.bold(String(st.behind) + ' commit(s)')]],
-          body: (st.log ? fonts.mono(st.log.slice(0, 900)) + '\n\n' : '') + `Run ${fonts.bold(`${prefix}update now`)} to install + restart.\n.env · session/ · database/ are always kept.`,
+          rows: [['Branch', fonts.bold(st.branch)], ['Behind', fonts.bold(String(st.behind) + ' commit(s)')], ['Install', fonts.bold(`${prefix}update now = wipe + fresh clone + restart`)]],
+          body: (st.log ? fonts.mono(st.log.slice(0, 900)) + '\n\n' : '') + `Run ${fonts.bold(`${prefix}update now`)} to install.\nKept safe: .env · session/ · sessions/ · database/ · node_modules/`,
         }));
       }
 
-      // ── INSTALL MODE ──
+      // ── INSTALL MODE: wipe + fresh clone + restart ──
       await sock.sendMessage(m.chat, { react: { text: '⬆️', key: m.key } }).catch(() => {});
       const snap = snapshotProtected();
-      await reply(ui.notice('info', 'Updating…', 'Fetching latest code. The bot restarts itself when done.'));
+      await reply(ui.notice('info', 'Updating panel…', 'Fetching a FRESH copy from GitHub first (nothing is deleted until it verifies).'));
 
-      if (!inGit) {
-        const t = await tarballUpdate(reply);
-        let npmTail = '';
-        try {
-          const out = await run('npm', ['install', '--omit=dev', '--no-audit', '--no-fund'], { timeout: 300_000 });
-          npmTail = out.split('\n').slice(-4).join('\n');
-        } catch (e) { npmTail = `npm install warning: ${e.message.slice(0, 300)}`; }
-        const kept = verifyProtected(snap);
-        await reply(ui.card({
-          icon: '✨', title: 'Update installed', subtitle: `${t.branch} · ${t.files} paths refreshed`,
-          rows: [['Source', fonts.mono(REPO_WEB)], ['Safety', fonts.bold('protected files kept')]],
-          body: `${kept}\n${npmTail ? fonts.mono(npmTail.slice(0, 600)) + '\n' : ''}Restarting now…`,
-        }));
-        setTimeout(() => process.exit(0), 2000);
-        return;
-      }
-
-      const st = await gitStatus();
-      if (st.behind <= 0) return reply(ui.notice('success', 'Already up to date', `Branch ${st.branch} · ${st.local.slice(0, 7)} — nothing to install.`));
-
-      let pulled = '';
+      const branch = await pickBranch();
+      let tmp = null;
+      let via = 'git clone';
       try {
-        pulled = await run('git', ['pull', '--ff-only', 'origin', st.branch], { timeout: 180_000 });
+        await run('git', ['--version'], { timeout: 15_000 });
+        tmp = await cloneFresh(branch);
       } catch (e) {
-        return reply(ui.notice('error', 'Update blocked safely', `Your local files differ from GitHub and git refused to merge (nothing was changed).\n\n${fonts.mono(String(e.message).slice(0, 700))}\n\nFix: back up your edits, then run ${fonts.bold(`${prefix}update now`)} again — or update manually from ${REPO_WEB}`));
+        via = 'tarball';
+        try { await run('tar', ['--version'], { timeout: 15_000 }); }
+        catch { throw new Error('No git and no tar on this host — upload the new files manually from ' + REPO_WEB); }
+        tmp = await tarballFresh(branch);
       }
 
-      let npmTail = '';
+      let freshCount = 0;
       try {
-        const out = await run('npm', ['install', '--omit=dev', '--no-audit', '--no-fund'], { timeout: 300_000 });
-        npmTail = out.split('\n').slice(-4).join('\n');
-      } catch (e) { npmTail = `npm install warning: ${e.message.slice(0, 300)}`; }
+        freshCount = verifyFresh(tmp);
+      } catch (e) {
+        try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
+        throw e;
+      }
 
+      await reply(ui.notice('info', 'Fresh copy verified', `Got ${freshCount} paths via ${via} (${branch}). Wiping panel root now — keeping .env · session/ · sessions/ · database/ · node_modules/`));
+      const removed = wipeRoot();
+      const copied = copyFresh(tmp);
+      try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
+
+      const npmTail = await npmInstall();
       const kept = verifyProtected(snap);
-      const nowHash = await run('git', ['rev-parse', '--short', 'HEAD']).catch(() => 'new');
+
+      let head = branch;
+      try { head = await run('git', ['rev-parse', '--short', 'HEAD']).catch(() => branch); } catch {}
       await reply(ui.card({
-        icon: '✨', title: 'Update installed', subtitle: `${st.branch} · ${st.local.slice(0, 7)} → ${nowHash}`,
-        rows: [['Commits', fonts.bold(String(st.behind))], ['Origin', fonts.mono(String(st.origin).slice(0, 60))]],
-        body: `${(st.log ? fonts.mono(st.log.slice(0, 700)) + '\n\n' : '')}${kept}\n${npmTail ? fonts.mono(npmTail.slice(0, 500)) + '\n' : ''}Restarting now…`,
+        icon: '✨', title: 'Panel updated — fresh clone installed', subtitle: `${branch} · ${head} · via ${via}`,
+        rows: [['Wiped', fonts.bold(`${removed} old path(s) removed`)], ['Installed', fonts.bold(`${copied} fresh path(s)`)], ['Safety', fonts.bold('protected files kept')]],
+        body: `${kept}\n${npmTail ? fonts.mono(npmTail.slice(0, 600)) + '\n' : ''}Restarting the panel now…`,
       }));
       setTimeout(() => process.exit(0), 2000);
     } catch (err) {
       console.error('[UPDATE]', err);
-      return reply(ui.notice('error', 'Update failed', `${fonts.mono(String(err.message || err).slice(0, 900))}\n\nNothing was restarted. Your .env · session/ · database/ are untouched.`));
+      return reply(ui.notice('error', 'Update failed', `${fonts.mono(String(err.message || err).slice(0, 900))}\n\nNothing was restarted. Your .env · session/ · sessions/ · database/ are untouched.`));
     }
   },
 };
