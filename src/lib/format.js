@@ -224,9 +224,16 @@ async function sendAds(sock, chat, text, { quoted, mentions } = {}) {
  * extra is merged (mentions etc.). quoted defaults to the trigger message.
  */
 async function sendFormatted(sock, chat, text, opts = {}) {
-  const { quoted, format, canvasStyle, ...extra } = opts;
+  const { quoted, format, canvasStyle, image, ...extra } = opts;
   const fmt = format || getFormat();
   const body = brand(String(text ?? ''));
+  // ── CMDPIC: per-command beauty image + caption (like the menu banner).
+  // Attached by handler reply() only for matching commands (.cmdpic on).
+  if (image) {
+    try {
+      return await sock.sendMessage(chat, { image, caption: body.slice(0, 4000), ...extra }, quoted ? { quoted } : undefined);
+    } catch { /* fall through to plain text */ }
+  }
   if (fmt === 'mono') {
     return sock.sendMessage(chat, { text: MONO_WRAP(body), ...extra }, quoted ? { quoted } : undefined);
   }
