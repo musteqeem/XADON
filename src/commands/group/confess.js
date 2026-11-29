@@ -1,4 +1,6 @@
 // XADON · confess — anonymous confession posted by the bot (sender hidden).
+const g = require('../../lib/groupline');
+
 module.exports = {
   name: 'confess',
   alias: ['confession', 'anonconfess'],
@@ -6,12 +8,12 @@ module.exports = {
   usage: '.confess I actually love Mondays',
   category: 'group',
   group: true,
-  async run({ sock, args, m, reply, ui }) {
+  async run({ args, reply }) {
     const text = args.join(' ').trim();
-    if (!text) return reply(ui.notice('info', 'Confess', 'Usage: .confess <your secret>\nThe bot posts it with no name attached.'));
-    if (text.length > 800) return reply(ui.notice('error', 'Too long', 'Keep confessions under 800 characters.'));
+    if (!text) return reply(g.say('Confess', 'Usage: .confess <your secret> — the bot posts it with no name attached.', 'confess', 'info'));
+    if (text.length > 800) return reply(g.say('Too long', 'Keep confessions under 800 characters.', 'confess', 'error'));
     try {
-      await sock.sendMessage(m.chat, { text: `📩 *Anonymous confession*\n\n_"${text}"_\n\n_Send yours with .confess_` });
-    } catch { return reply(ui.notice('error', 'Failed', 'Could not post that confession.')); }
+      await reply(`◌ Anonymous confession ${g.EYE}\n${g.ARROW} "${text}"\n${g.ARROW} send yours with .confess\n\n${g.sig()}`);
+    } catch { return reply(g.say('Failed', 'Could not post that confession.', 'confess', 'error')); }
   },
 };
