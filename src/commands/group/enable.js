@@ -1,4 +1,6 @@
 // XADON AI · enable (imported format).
+const g = require('../../lib/groupline');
+
 module.exports = {
   name: 'enable',
   aliases: ['oncmd'],
@@ -9,9 +11,9 @@ module.exports = {
   async execute(sock, m, extra) {
     const { args, reply, ui, db } = extra;
     const n = String(args[0] || '').toLowerCase();
-    if (!n) return reply(ui.notice('info', 'Enable', 'Usage: .enable ping'));
+    if (!n) return reply(g.say('Enable', 'Usage: .enable ping', 'enable', 'info'));
     const k = `disabled:${m.chat}`;
     db.set(k, db.get(k, []).filter((x) => x !== n));
-    return reply(ui.notice('success', 'Enabled', `.${n} is on in this group.`));
+    return reply(g.say('Enabled', `.${n} is on in this group.`, 'enable', 'success'));
   },
 };
