@@ -5,6 +5,8 @@ const BANK = [
   { q: 'Quick quiz: How many sides does a hexagon have?', a: '6', e: 'A hexagon has six sides.' },
   { q: 'Quick quiz: Which planet is known as the Red Planet?', a: 'mars', e: 'Mars is commonly called the Red Planet.' },
 ];
+const g = require('../../lib/groupline');
+
 module.exports = {
   name: 'quiz', alias: ['quizgroup'], desc: 'Start a group quiz', group: true,
   async run({ m, args, reply, ui }) {
@@ -13,7 +15,7 @@ module.exports = {
     let explanation = '';
     if (args.length) {
       const parts = args.join(' ').split('|').map((part) => part.trim());
-      if (parts.length < 2 || !parts[0] || !parts[1]) return reply(ui.notice('info', 'Quiz format', 'Use .quiz question | answer | optional explanation'));
+      if (parts.length < 2 || !parts[0] || !parts[1]) return reply(g.say('Quiz format', 'Use .quiz question | answer | optional explanation', 'quiz', 'info'));
       [question, answer, explanation = ''] = parts;
     } else {
       ({ q: question, a: answer, e: explanation } = BANK[Math.floor(Math.random() * BANK.length)]);
