@@ -207,11 +207,17 @@ async function stickerReact(sock, chat, tagKey, buf) {
   };
   if (!fullKey.participant) delete fullKey.participant;
   if (!fullKey?.id) return false;
+  // FIX (sreact parity): relayMessage never uploads — prepare + upload the
+  // sticker first via prepareWAMessageMedia, then relay the uploaded node.
+  // Raw-buffer relay silently delivers nothing, which is why mention
+  // sticker-react failed while sreact (referenced media) worked.
   try {
-    if (typeof sock?.relayMessage === 'function') {
+    const { prepareWAMessageMedia } = require('@musteqeem/baileys');
+    const prepared = await prepareWAMessageMedia({ sticker: buf }, { upload: sock.waUploadToServer });
+    if (prepared?.stickerMessage && typeof sock?.relayMessage === 'function') {
       await sock.relayMessage(chat, {
         messageContextInfo: { messageAssociation: { associationType: 11, parentMessageKey: fullKey } },
-        stickerMessage: { sticker: buf, mimetype: 'image/webp' },
+        stickerMessage: prepared.stickerMessage,
       }, {});
       return true;
     }
