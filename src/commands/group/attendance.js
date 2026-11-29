@@ -1,4 +1,6 @@
 // XADON AI · attendance (imported format).
+const g = require('../../lib/groupline');
+
 module.exports = {
   name: 'attendance',
   aliases: ['present', 'absen'],
@@ -13,6 +15,6 @@ module.exports = {
     const list = db.get(k, []);
     if (!list.includes(m.sender)) list.push(m.sender);
     db.set(k, list);
-    return reply(ui.notice('success', 'Present', `Marked present for ${day}. Total: ${list.length}.`));
+    return reply(g.say('Present', `Marked present for ${day}. Total: ${list.length}.`, 'attendance', 'success'));
   },
 };
