@@ -2,7 +2,7 @@
 
 ## License
 
-XADON AI is licensed under the GNU General Public License v3.0.
+XADON AI is licensed under the MIT license
 See [LICENSE](LICENSE) for the complete terms.
 
 <div align="center">
