@@ -66,6 +66,13 @@ async function runCmd(sock, raw, cmd, m, args, name, prefix, rawText = '') {
   } catch {}
   // V7 · format-aware reply: custom per-command text + active reply format (default/mono/media/rich)
   const replyRaw = (text, extra = {}) => {
+    // CMDPIC: matching commands carry their beauty image + caption (menu style, .cmdpic on).
+    try {
+      if (typeof text === 'string' && text && !extra.image) {
+        const img = require('./lib/cmdpic').imageFor(cmd.name);
+        if (img) extra = { ...extra, image: img };
+      }
+    } catch {}
     try {
       // V10 · simple-mode: the 20 integrated CODY commands reply clean like .ping (raw unicode, no UI)
       try { if (require('./lib/simpleMode').isSimple(cmd.name) && typeof text === 'string') return sock.sendMessage(m.chat, { text, ...extra }, quoted ? { quoted } : undefined); } catch {}
@@ -212,7 +219,7 @@ async function handle(sock, raw) {
       if (cfg?.close && cfg?.open) {
         const cached = closeTimeCache.get(m.chat);
         if (!cached || Date.now() - cached.at > 60_000) {
-          const { shouldBeClosed } = require('./commands/group/closetime');
+          const { shouldBeClosed } = require('./commands/admin/closetime');
           const wantClosed = shouldBeClosed(cfg);
           if (wantClosed !== null && wantClosed !== cached?.closed) {
             const meta = await groupMeta(sock, m.chat).catch(() => null);
