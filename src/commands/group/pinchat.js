@@ -10,6 +10,7 @@ module.exports = {
     },
 
     execute: async (sock, m, { reply, args, usedPrefix, command: cmdName }) => {
+        const g = require('../../lib/groupline');
         try {
             const prefix = usedPrefix || '.'
             const command = cmdName || 'pinchat'
@@ -36,11 +37,7 @@ module.exports = {
 
             // Prevent pinning status broadcast or self
             if (target === 'status@broadcast' || target === sock.user?.id) {
-                return reply(
-`╭─❍ *PINCHAT*
-│ ಠ_ಠ Cannot pin this chat
-╰─ 𓄄`
-                )
+                return reply(g.say('Pinchat', 'Cannot pin this chat.', 'pinchat', 'error'))
             }
 
             await sock.sendMessage(m.chat, { react: { text: '📌', key: m.key } })
@@ -52,21 +49,11 @@ module.exports = {
 
             await sock.sendMessage(m.chat, { react: { text: '🍃', key: m.key } })
 
-            reply(
-`╭─❍ *PINCHAT*
-│ ( ͡❛ ₃ ͡❛) Chat ${isUnpin ? 'unpinned' : 'pinned'}
-│ ❏◦ JID · ${target}
-╰─ 𓄄`
-            )
+            reply(g.say(`Chat ${isUnpin ? 'unpinned' : 'pinned'}`, target, 'pinchat', 'success'))
 
         } catch (err) {
             console.error('PINCHAT ERROR:', err)
-            reply(
-`╭─❍ *ERROR*
-│ ಠ_ಠ Failed: ${err.message}
-╰─ 𓄄`
-            )
+            reply(g.say('Pinchat failed', String(err.message || err).slice(0, 200), 'pinchat', 'error'))
         }
     }
 }
-
