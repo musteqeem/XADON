@@ -20,7 +20,7 @@
     "starter"
   ],
   "author": "Musteqeem",
-  "license": "GPL-3.0-only"
+  "license": "MIT"
   "engines": {
     "node": ">=20"
   },
