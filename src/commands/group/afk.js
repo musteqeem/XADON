@@ -1,4 +1,6 @@
 // XADON AI · GROUP — premium unicode card, no emojis.
+const g = require('../../lib/groupline');
+
 module.exports = {
   name: 'afk',
   alias: ['afkx'],
@@ -8,6 +10,6 @@ module.exports = {
   async run({ m, text, reply, ui, db }) {
     const { fonts } = ui;
     db.set(`afk:${m.sender}`, { at: Date.now(), reason: text.slice(0, 120) || 'Away' });
-    return reply(ui.card({ icon: '\u25D4', title: 'AFK on', subtitle: m.pushName, rows: [['reason', fonts.italic(text.slice(0, 120) || 'Away')]], body: ui.footer() }));
+    return reply(g.cardS('AFK on', m.pushName, [['reason', fonts.italic(text.slice(0, 120) || 'Away')]], g.sig(), 'afk'));
   },
 };
