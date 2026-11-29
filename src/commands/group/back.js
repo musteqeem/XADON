@@ -1,4 +1,6 @@
 // XADON AI · back — return from AFK.
+const g = require('../../lib/groupline');
+
 module.exports = {
   name: 'back',
   alias: ['imback', 'unafk'],
@@ -6,8 +8,8 @@ module.exports = {
   usage: '.back',
   category: 'group',
   async run({ m, reply, ui, db }) {
-    if (!db.get(`afk:${m.sender}`, null)) return reply(ui.notice('info', 'Not AFK', 'You were not marked AFK.'));
+    if (!db.get(`afk:${m.sender}`, null)) return reply(g.say('Not AFK', 'You were not marked AFK.', 'back', 'info'));
     db.delete(`afk:${m.sender}`);
-    return reply(ui.notice('success', 'Welcome back', `@${m.sender.split('@')[0]} is back.`));
+    return reply(g.say('Welcome back', `@${m.sender.split('@')[0]} is back.`, 'back', 'success'));
   },
 };
