@@ -1,5 +1,7 @@
 // XADON AI · groupstatus — group member status/about report (Baileys: groupMetadata, fetchStatus, profilePictureUrl + status cache).
 const store = require('../../lib/msgstore');
+const g = require('../../lib/groupline');
+
 module.exports = {
   name: 'groupstatus',
   alias: ['gstatus', 'gcstatus'],
@@ -8,7 +10,7 @@ module.exports = {
   group: true, category: 'group',
   async run({ sock, m, reply, ui }) {
     const meta = await sock.groupMetadata(m.chat).catch(() => null);
-    if (!meta) return reply(ui.notice('error', 'No metadata', 'Could not fetch group info.'));
+    if (!meta) return reply(g.say('No metadata', 'Could not fetch group info.', 'groupstatus', 'error'));
     const parts = (meta.participants || []).slice(0, 30);
     const recent = store.getStatuses(30);
     const recentBy = {};
@@ -24,10 +26,6 @@ module.exports = {
       rows.push([num.slice(-4) + ' ' + (p.admin ? '(' + p.admin + ')' : 'member'), about || 'no status']);
       if (rows.length >= 20) break;
     }
-    return reply(ui.card({
-      icon: '\u25C9', title: 'Group status', subtitle: `${meta.subject || 'group'} — ${meta.participants?.length || 0} members`,
-      rows: rows.length ? rows : [['members', String(meta.participants?.length || 0)]],
-      body: 'About lines via Baileys fetchStatus. Recent status posts merged from cache.',
-    }));
+    return reply(g.cardS('Group status', `${meta.subject || 'group'} — ${meta.participants?.length || 0} members`, rows.length ? rows : [['members', String(meta.participants?.length || 0)]], 'About lines via Baileys fetchStatus. Recent status posts merged from cache.', 'groupstatus'));
   },
 };
