@@ -1,5 +1,10 @@
 <img src="https://capsule-render.vercel.app/api?type=waving&color=0:0ea5e9,50:6366f1,100:0f172a&height=220&section=header&text=XADON%20AI&fontSize=70&fontColor=ffffff&animation=fadeIn&fontAlignY=38&desc=One%20bot.%20A%20whole%20command%20universe.&descAlignY=62&descSize=20" width="100%" alt="XADON AI animated header" />
 
+## License
+
+XADON AI is licensed under the GNU General Public License v3.0.
+See [LICENSE](LICENSE) for the complete terms.
+
 <div align="center">
 
 <a href="https://github.com/musteqeem/XADON">
