@@ -3,6 +3,8 @@
 const store = require('../../lib/msgstore');
 const { zipText } = require('../../lib/zipmini');
 const short = (j = '') => String(j).split('@')[0].split(':')[0];
+const g = require('../../lib/groupline');
+
 module.exports = {
   name: 'savechat',
   alias: ['chatlog', 'exportchat'],
@@ -12,7 +14,7 @@ module.exports = {
   async run({ sock, m, args, reply, ui }) {
     const n = Math.min(100, Math.max(10, Number(args[0]) || 30));
     const list = store.listByChat(m.chat, n);
-    if (!list.length) return reply(ui.notice('info', 'Nothing cached', 'No recent messages in my short memory yet.'));
+    if (!list.length) return reply(g.say('Nothing cached', 'No recent messages in my short memory yet.', 'savechat', 'info'));
     const when = (t) => { try { return new Date(t).toLocaleString('en-GB', { timeZone: 'Africa/Lagos', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
     const lines = list.map((e) => `[${when(e.at)}] ${e.pushName || short(e.sender)} (${short(e.sender)}): ${e.body || `[${e.type}]`}`).join('\n');
     const full = `CHAT EXPORT — ${m.chat}\nCount: ${list.length} · exported ${new Date().toISOString()}\n${'='.repeat(44)}\n${lines}\n`;
