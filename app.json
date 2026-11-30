@@ -1,0 +1,58 @@
+{
+  "name": "xadon-ai",
+  "description": "XADON AI WhatsApp bot",
+  "repository": "https://github.com/musteqeem/XADON",
+  "keywords": [
+    "whatsapp",
+    "bot",
+    "baileys",
+    "nodejs",
+    "xadon"
+  ],
+  "buildpacks": [
+    {
+      "url": "heroku/nodejs"
+    }
+  ],
+  "env": {
+    "OWNER_NUMBER": {
+      "description": "Bot owner's WhatsApp number, including country code; digits only. Never use a real example number here.",
+      "required": true
+    },
+    "PAIRING_NUMBER": {
+      "description": "WhatsApp number to link to the bot, including country code; digits only. Usually the same as OWNER_NUMBER.",
+      "required": true
+    },
+    "BOT_NAME": {
+      "description": "Display name for the bot.",
+      "value": "XADON AI",
+      "required": false
+    },
+    "PREFIX": {
+      "description": "Prefix used before bot commands.",
+      "value": ".",
+      "required": false
+    },
+    "MODE": {
+      "description": "Bot access mode: public or private.",
+      "value": "public",
+      "required": false
+    },
+    "SESSION_ID": {
+      "description": "Optional XADON session token. Treat it as a password; do not commit or share it.",
+      "required": false
+    },
+    "GROQ_API_KEY": {
+      "description": "Optional Groq API key for AI features. Keep it secret.",
+      "required": false
+    },
+    "GEMINI_API_KEY": {
+      "description": "Optional Gemini API key for AI features. Keep it secret.",
+      "required": false
+    },
+    "OPENAI_API_KEY": {
+      "description": "Optional OpenAI API key for AI features. Keep it secret.",
+      "required": false
+    }
+  }
+}
