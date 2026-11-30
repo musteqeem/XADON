@@ -39,8 +39,8 @@
       "required": false
     },
     "SESSION_ID": {
-      "description": "Optional XADON session token. Treat it as a password; do not commit or share it.",
-      "required": false
+      "description": "Optional XADON session token. Treat it as a password; do not commit or share it.(Must start with XADON)",
+      "required": true
     },
     "GROQ_API_KEY": {
       "description": "Optional Groq API key for AI features. Keep it secret.",
