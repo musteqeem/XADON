@@ -20,7 +20,7 @@
     "starter"
   ],
   "author": "Musteqeem",
-  "license": "MIT"
+  "license": "MIT",
   "engines": {
     "node": ">=20"
   },
