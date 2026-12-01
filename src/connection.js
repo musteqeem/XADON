@@ -16,7 +16,7 @@ const {
   fetchLatestBaileysVersion,
   DisconnectReason,
   Browsers,
-} = require('@musteqeem/baileys');
+} = require('xadon');
 
 const config = require('../config');
 const premium = require('./lib/premium');
